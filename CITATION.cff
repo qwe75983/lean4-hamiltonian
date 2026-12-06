@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this Lean 4 formalization, please cite it as below."
+title: "A Self-Contained Lean 4 Formalization of the Classical Hamiltonian Degree-Condition Hierarchy"
+version: "1.0.0"
+date-released: "2026-12-06"
+license: MIT
+authors:
+  - name: "zy"
+    email: "564075983@qq.com"
+keywords:
+  - "Lean 4"
+  - "Formalized Mathematics"
+  - "Graph Theory"
+  - "Hamiltonian Cycles"
+  - "Bondy-Chvatal Closure"
+  - "Ore Theorem"
+  - "Dirac Theorem"
+  - "Chvatal Theorem"
+  - "Posa Theorem"

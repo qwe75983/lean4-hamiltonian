@@ -1,0 +1,7 @@
+name = "lean4_hamiltonian"
+version = "0.1.0"
+defaultTargets = ["Hamiltonian"]
+
+[[lean_lib]]
+name = "Hamiltonian"
+

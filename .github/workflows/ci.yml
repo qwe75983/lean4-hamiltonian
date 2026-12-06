@@ -1,0 +1,31 @@
+name: Lean 4 Build & Axiom Verification
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Build all modules (zero warnings, zero sorry)
+        run: lake build
+
+      - name: Verify standard axioms only
+        run: |
+          OUTPUT=$(lake env lean VerifyAxioms.lean 2>&1)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -qi "sorryAx"; then
+            echo "ERROR: sorryAx detected!"
+            exit 1
+          fi

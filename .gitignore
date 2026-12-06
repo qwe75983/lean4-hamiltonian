@@ -1,0 +1,10 @@
+/.lake/
+*.olean
+*.ilean
+*.c
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc

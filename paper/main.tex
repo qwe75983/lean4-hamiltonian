@@ -1,0 +1,130 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\title{A Self-Contained Lean~4 Formalization of the Classical\\Hamiltonian Degree-Condition Hierarchy}
+
+\author{
+  zy\thanks{Independent Researcher. Email: \texttt{564075983@qq.com}.}
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a self-contained, zero-\texttt{sorry}, zero-external-dependency Lean~4 formalization of the classical 1952--1976 hierarchy of degree-based sufficient conditions for Hamiltonicity in finite simple graphs: Dirac's theorem (1952), Ore's theorem (1960), P\'osa's exact original theorem (1962, including the odd-order midpoint equality case), Chv\'atal's degree-sequence theorem (1972), and the Bondy--Chv\'atal closure theory (1976), including both existence and order-independent uniqueness of the $n$-closure.
+Our development compiles in under three seconds on Lean~4.33.1 using only Lean's standard \texttt{Init} library, depends solely on standard Lean axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), and proves closure uniqueness constructively without \texttt{Classical.choice}.
+We highlight three formalization design choices that dramatically simplify machine-checked proofs: (1) index-based cycle representation with a 2-opt suffix-reversal lemma, (2) a least-closed-supergraph proof of Bondy--Chv\'atal closure uniqueness avoiding diamond-confluence case analysis, and (3) an order-free threshold formulation of Chv\'atal's theorem avoiding degree-sequence sorting overhead.
+\end{abstract}
+
+\section{Introduction}
+A central chapter of extremal graph theory characterizes when vertex-degree conditions force a finite simple graph $G$ on $n \ge 3$ vertices to admit a Hamiltonian cycle. Historically, this theory progressed through a famous nested hierarchy of sufficient conditions:
+\[
+  \text{Dirac (1952)} \subset \text{Ore (1960)} \subset \text{P\'osa (1962)} \subset \text{Chv\'atal (1972)} \subset \text{Bondy--Chv\'atal (1976)}.
+\]
+While paper proofs of these results are classical~\cite{dirac1952,ore1960,posa1962,chvatal1972,bondy1976}, mechanizing the entire hierarchy cleanly inside a proof assistant exposes subtle representation choices:
+\begin{itemize}
+  \item Representing Hamiltonian cycles via inductive walks often introduces heavy path-reversal and concatenation transport proofs;
+  \item Proving that the Bondy--Chv\'atal $n$-closure is independent of the order in which edges are added can become tedious if approached via local confluence diagrams;
+  \item Expressing Chv\'atal's theorem via a sorted degree sequence $d_1 \le d_2 \le \dots \le d_n$ introduces sorting permutations that are orthogonal to the underlying combinatorial counting argument.
+\end{itemize}
+
+In this Proof Pearl, we report a compact, modular, and completely self-contained Lean~4 formalization (\texttt{lean4-hamiltonian}, $\approx 680$ lines across six modules) that resolves all three issues cleanly and verifies the full hierarchy with zero \texttt{sorry}s and zero compiler warnings.
+
+\section{Graph Representation and Cycle Operations}
+In \texttt{Hamiltonian/Basic.lean}, we model a finite simple graph on $n$ vertices (\texttt{Fin n}) via a decidable, symmetric, irreflexive adjacency relation \texttt{adj : Fin n -> Fin n -> Prop}. Vertex degree is defined directly as a computable list count:
+\[
+  \mathrm{deg}_G(v) = \texttt{(List.finRange n).countP (fun u => decide (G.adj v u))}.
+\]
+To drive well-founded induction when adding edges, we define \texttt{missingEdges G} as the number of ordered pairs $(a,b)$ with $a \neq b$ and $\neg G.\mathrm{adj}\; a\; b$. Adding any missing undirected edge $\{u,v\}$ strictly decreases \texttt{missingEdges} (\texttt{missingEdges\_addEdge\_lt}) while monotonically preserving degrees (\texttt{deg\_le\_addEdge}).
+
+Rather than encoding cycles inductively, \texttt{IsHamPath G p} requires \texttt{p : List (Fin n)} to satisfy \texttt{p.Nodup}, \texttt{p.length = n}, and index-based consecutive adjacency $\forall i,\; i+1 < |p| \to G.\mathrm{adj}\; p[i]\; p[i+1]$; \texttt{IsHamCycle G p} adds the wrap-around edge $G.\mathrm{adj}\; p[|p|-1]\; p[0]$.
+This representation allows Lean's \texttt{omega} tactic to discharge nearly all index bounds automatically in \texttt{Hamiltonian/CycleOps.lean}, yielding concise proofs of:
+\begin{enumerate}
+  \item \texttt{pigeonhole\_two\_preds}: if $\mathrm{countP}\; p\; l + \mathrm{countP}\; q\; l > |l|$, some element of $l$ satisfies both $p$ and $q$;
+  \item \texttt{isHamCycle\_rotList} and \texttt{isHamCycle\_reverse}: cyclic rotation and reversal preserve Hamiltonian cycles;
+  \item \texttt{isHamCycle\_flipSuffix}: given a Hamiltonian path $p$ and a crossover index $k < n - 1$ with $G.\mathrm{adj}\; p[0]\; p[k+1]$ and $G.\mathrm{adj}\; p[k]\; p[n-1]$, the 2-opt suffix reversal
+  \[
+    q = p.\mathrm{take}(k+1) \mathbin{+\!+} (p.\mathrm{drop}(k+1)).\mathrm{reverse}
+  \]
+  is a Hamiltonian cycle in $G$.
+\end{enumerate}
+
+\section{Bondy--Chv\'atal Closure: Existence, Uniqueness, and Order Independence}
+In \texttt{Hamiltonian/BondyChvatal.lean}, we prove the core closure-step equivalence:
+\begin{theorem}[\texttt{bondy\_chvatal\_step}]
+For $n \ge 3$ and distinct $u \neq v$ with $\mathrm{deg}_G(u) + \mathrm{deg}_G(v) \ge n$,
+\[
+  (G + \{u,v\}).\mathrm{IsHamiltonian} \iff G.\mathrm{IsHamiltonian}.
+\]
+\end{theorem}
+The non-trivial $(\Rightarrow)$ direction rotates any Hamiltonian cycle of $G + \{u,v\}$ that uses $\{u,v\}$ so that $\{u,v\}$ becomes the wrap-around edge, yielding a Hamiltonian path $p$ in $G$ whose endpoints have degree sum $\ge n$. Applying \texttt{pigeonhole\_two\_preds} over \texttt{List.finRange (n - 1)} finds a crossover index $k$, and \texttt{isHamCycle\_flipSuffix} constructs a Hamiltonian cycle in $G$.
+
+From \texttt{bondy\_chvatal\_step}, Ore's theorem (\texttt{ore\_theorem}) and Dirac's theorem (\texttt{dirac\_theorem}) follow in \texttt{Hamiltonian/OreDirac.lean} by strong induction on \texttt{missingEdges}, with the complete graph $K_n$ (\texttt{List.finRange n}) as base case.
+
+In \texttt{Hamiltonian/Closure.lean}, we define the subgraph order \texttt{Subgraph}, Bondy--Chv\'atal closedness \texttt{IsClosed} ($\forall u \neq v,\; \mathrm{deg}(u)+\mathrm{deg}(v) \ge n \to \mathrm{adj}\; u\; v$), single closure steps \texttt{ClosureStep}, and their reflexive-transitive closure \texttt{ClosureReach}.
+\begin{theorem}[\texttt{closure\_least\_closed} \& \texttt{closure\_unique}]
+Every closed supergraph $K \ge G$ contains every graph $H$ reachable from $G$ via closure steps. Consequently, if $C_1$ and $C_2$ are any two closed graphs reached from $G$ by arbitrary edge-addition orders, then $C_1 = C_2$.
+\end{theorem}
+Because the proof uses only structural induction on \texttt{ClosureReach}, monotonicity of degrees, and graph extensionality, \texttt{closure\_unique} requires no \texttt{Classical.choice}—depending solely on \texttt{[propext, Quot.sound]}.
+
+\section{Chv\'atal's Theorem (1972) and P\'osa's Exact 1962 Theorem}
+To avoid sorting permutations while remaining strictly equivalent to the classical 1-indexed sorted degree sequence $d_1 \le \dots \le d_n$, \texttt{Hamiltonian/ChvatalPosa.lean} states Chv\'atal's condition in its order-free threshold form:
+\[
+  \forall k,\quad 1 \le k \land 2k < n \implies |\{v \mid \mathrm{deg}_G(v) \le k\}| < k \;\lor\; |\{v \mid \mathrm{deg}_G(v) < n - k\}| < n - k.
+\]
+Indeed, in a sorted sequence $d_1 \le \dots \le d_n$, we have $|\{v \mid \mathrm{deg}(v) \le k\}| < k \iff d_k > k$ and $|\{v \mid \mathrm{deg}(v) < n - k\}| < n - k \iff d_{n-k} \ge n - k$.
+\begin{theorem}[\texttt{chvatal\_theorem}]
+If $n \ge 3$ and $G$ satisfies the threshold condition above, then the Bondy--Chv\'atal closure $C$ of $G$ is complete, and hence $G$ is Hamiltonian.
+\end{theorem}
+The proof selects a missing edge $(u,v)$ in $C$ maximizing $\mathrm{deg}_C(u) + \mathrm{deg}_C(v)$ (with $\mathrm{deg}_C(u) \le \mathrm{deg}_C(v)$), handles isolated vertices ($\mathrm{deg}_C(u)=0$) directly at $k=1$, and for $k = \mathrm{deg}_C(u) \ge 1$ counts non-neighbors of $v$ and $u$ to violate both disjuncts simultaneously.
+
+\begin{corollary}[\texttt{posa\_1962\_theorem}]
+If $n \ge 3$, $|\{v \mid \mathrm{deg}_G(v) \le k\}| < k$ for all $1 \le k$ with $2k + 1 < n$, and $|\{v \mid \mathrm{deg}_G(v) \le k\}| \le k$ when $n = 2k + 1$ is odd, then $G$ is Hamiltonian.
+\end{corollary}
+Notably, this formalizes P\'osa's \emph{exact} original 1962 statement~\cite{posa1962} rather than only the weaker textbook strict variant (\texttt{posa\_theorem}): at the odd midpoint $2k+1=n$, we have $n-k = k+1$, so $|\{v \mid \mathrm{deg}_G(v) < n - k\}| = |\{v \mid \mathrm{deg}_G(v) \le k\}| \le k < n - k$, directly discharging Chv\'atal's second disjunct.
+
+\section{Machine Verification and Axiom Audit}
+All modules compile cleanly from scratch under \texttt{leanprover/lean4:v4.33.1} via \texttt{lake build} (9/9 jobs, zero warnings, zero \texttt{sorry}). Running \texttt{lake env lean VerifyAxioms.lean} confirms that every theorem depends strictly on standard Lean axioms (Table~\ref{tab:axioms}).
+
+\begin{table}[h]
+\centering
+\caption{Axiom dependencies verified by \texttt{\#print axioms} in Lean~4.33.1.}
+\label{tab:axioms}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Theorem & Module & Axioms \\
+\midrule
+\texttt{bondy\_chvatal\_step} & \texttt{BondyChvatal} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{ore\_theorem} & \texttt{OreDirac} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{dirac\_theorem} & \texttt{OreDirac} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{closure\_exists} & \texttt{Closure} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{closure\_unique} & \texttt{Closure} & \texttt{propext, Quot.sound} \\
+\texttt{bondy\_chvatal\_theorem} & \texttt{Closure} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{chvatal\_theorem} & \texttt{ChvatalPosa} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{posa\_1962\_theorem} & \texttt{ChvatalPosa} & \texttt{propext, Classical.choice, Quot.sound} \\
+\texttt{posa\_theorem} & \texttt{ChvatalPosa} & \texttt{propext, Classical.choice, Quot.sound} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related Work and AI-Assistance Disclosure}
+Mathlib4~\cite{mathlib2020} provides the general \texttt{SimpleGraph.Hamiltonian} definitions, and concurrent community work (e.g., Mathlib4 PR~\#41879) addresses Dirac's, Ore's, and Bondy--Chv\'atal's step lemmas within Mathlib's API. Our self-contained formalization complements these efforts by supplying a zero-dependency proof architecture covering closure uniqueness, Chv\'atal's 1972 theorem, and P\'osa's exact 1962 odd-midpoint theorem.
+
+\paragraph{AI-Assistance Disclosure.}
+Large language model coding and proof-engineering assistants (Gemini and GPT/Codex) were used during proof drafting, tactic debugging, and independent statement/axiom auditing. All theorems were mechanically checked from scratch by the Lean~4.33.1 kernel with zero \texttt{sorry}, and the human author takes full responsibility for all mathematical statements, proofs, and text.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
