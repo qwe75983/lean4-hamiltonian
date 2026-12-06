@@ -41,7 +41,7 @@ While paper proofs of these results are classical~\cite{dirac1952,ore1960,posa19
   \item Expressing Chv\'atal's theorem via a sorted degree sequence $d_1 \le d_2 \le \dots \le d_n$ introduces sorting permutations that are orthogonal to the underlying combinatorial counting argument.
 \end{itemize}
 
-In this Proof Pearl, we report a compact, modular, and completely self-contained Lean~4 formalization (\texttt{lean4-hamiltonian}, $\approx 680$ lines across six modules) that resolves all three issues cleanly and verifies the full hierarchy with zero \texttt{sorry}s and zero compiler warnings.
+In this Proof Pearl, we report a compact, modular, and completely self-contained Lean~4 formalization (\texttt{lean4-hamiltonian}, $\approx 680$ lines across six modules, publicly available at \url{https://github.com/qwe75983/lean4-hamiltonian}) that resolves all three issues cleanly and verifies the full hierarchy with zero \texttt{sorry}s and zero compiler warnings.
 
 \section{Graph Representation and Cycle Operations}
 In \texttt{Hamiltonian/Basic.lean}, we model a finite simple graph on $n$ vertices (\texttt{Fin n}) via a decidable, symmetric, irreflexive adjacency relation \texttt{adj : Fin n -> Fin n -> Prop}. Vertex degree is defined directly as a computable list count:
@@ -97,7 +97,7 @@ If $n \ge 3$, $|\{v \mid \mathrm{deg}_G(v) \le k\}| < k$ for all $1 \le k$ with 
 Notably, this formalizes P\'osa's \emph{exact} original 1962 statement~\cite{posa1962} rather than only the weaker textbook strict variant (\texttt{posa\_theorem}): at the odd midpoint $2k+1=n$, we have $n-k = k+1$, so $|\{v \mid \mathrm{deg}_G(v) < n - k\}| = |\{v \mid \mathrm{deg}_G(v) \le k\}| \le k < n - k$, directly discharging Chv\'atal's second disjunct.
 
 \section{Machine Verification and Axiom Audit}
-All modules compile cleanly from scratch under \texttt{leanprover/lean4:v4.33.1} via \texttt{lake build} (9/9 jobs, zero warnings, zero \texttt{sorry}). Running \texttt{lake env lean VerifyAxioms.lean} confirms that every theorem depends strictly on standard Lean axioms (Table~\ref{tab:axioms}).
+All modules compile cleanly from scratch under \texttt{leanprover/lean4:v4.33.1} via \texttt{lake build} (9/9 jobs, zero warnings, zero \texttt{sorry}), and continuous integration verifies the build automatically at \url{https://github.com/qwe75983/lean4-hamiltonian}. Running \texttt{lake env lean VerifyAxioms.lean} confirms that every theorem depends strictly on standard Lean axioms (Table~\ref{tab:axioms}).
 
 \begin{table}[h]
 \centering
